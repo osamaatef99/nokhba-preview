@@ -1,0 +1,47 @@
+name: Deploy preview site
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unpack the site bundle
+        run: |
+          shopt -s nullglob
+          zips=( *.zip )
+          if [ ${#zips[@]} -eq 0 ]; then echo "no site bundle in the repository"; exit 1; fi
+          # pick the bundle with the highest hero-lab-N number, whatever prefix the upload gave it
+          bundle=""
+          best=-1
+          for z in "${zips[@]}"; do
+            n=$(echo "$z" | grep -oE 'hero-lab-[0-9]+' | grep -oE '[0-9]+$' | head -n1)
+            if [ -n "$n" ] && [ "$n" -gt "$best" ]; then best=$n; bundle=$z; fi
+          done
+          if [ -z "$bundle" ]; then bundle=$(ls -t "${zips[@]}" | head -n 1); fi
+          echo "Using $bundle"
+          mkdir -p dist
+          unzip -qo "$bundle" -d dist
+          ls dist | head
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+      - id: deployment
+        uses: actions/deploy-pages@v4
